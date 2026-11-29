@@ -146,6 +146,31 @@ test_that("highlight validates input and warns on empty sets", {
                       highlight_colors = "red"), "one color per")
 })
 
+test_that("highlight keeps set colors and legend entries for labelled genes", {
+  heat_shock <- grep("^HSP[0-9]|^SSA[0-9]", all_genes$genes, value = TRUE)
+  ribosomal  <- grep("^RP[LS][0-9]", all_genes$genes, value = TRUE)
+  sets <- list(Ribosomal = ribosomal, `Heat shock` = heat_shock)
+
+  # Overlap with label_top (HSP26 is in both heat_shock and top 10)
+  p_top <- ggvolc(all_genes, label_top = 10, highlight = sets,
+                  highlight_colors = c(Ribosomal = "#edae49", `Heat shock` = "#2e4057"))
+  b_top <- ggplot2::ggplot_build(p_top)
+  att_layer_idx <- which(vapply(p_top$layers, function(l) identical(l$aes_params$shape, 21), NA))
+  att_data <- p_top$layers[[att_layer_idx]]$data
+  att_built <- b_top$data[[att_layer_idx]]
+  hsp_idx <- which(att_data$genes %in% heat_shock)
+  expect_gt(length(hsp_idx), 0)
+  expect_true(all(att_built$fill[hsp_idx] == "#2e4057"))
+
+  # All genes of a highlight set also passed in data2
+  p_d2 <- ggvolc(all_genes, data2 = heat_shock, highlight = sets,
+                 highlight_colors = c(Ribosomal = "#edae49", `Heat shock` = "#2e4057"))
+  b_d2 <- ggplot2::ggplot_build(p_d2)
+  att_idx2 <- which(vapply(p_d2$layers, function(l) identical(l$aes_params$shape, 21), NA))
+  expect_true(all(b_d2$data[[att_idx2]]$fill == "#2e4057"))
+  expect_true("Heat shock" %in% b_d2$plot$scales$get_scales("colour")$get_labels())
+})
+
 test_that("data2 can be a character vector of gene names", {
   p <- ggvolc(all_genes, c("GCR1", "HMG1"))
   lab <- Filter(function(l) inherits(l$geom, "GeomTextRepel"), p$layers)[[1]]
