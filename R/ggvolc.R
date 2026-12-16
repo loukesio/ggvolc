@@ -415,31 +415,50 @@ ggvolc <- function(data1,
                      "s_upregulated"   = cols[["up"]])
   color_breaks <- c("s_downregulated", "not_significant", "s_upregulated")
   color_labels <- c("Downregulated", "non-significant", "Upregulated")
-  fill_mapping <- color_mapping   # labelled genes keep the full-strength colors
 
   # ---- Gene sets: their own color and legend entry ----------------------
   bg$.ggvolc_col <- as.character(bg$threshold)
+  if (!is.null(att)) att$.ggvolc_col <- as.character(att$threshold)
   set_pts <- NULL
   if (!is.null(highlight)) {
     set_names <- names(highlight)
     set_cols  <- highlight_set_colors(set_names, highlight_colors)
     set_alpha <- highlight_set_alpha(set_names, highlight_alpha)
-    member <- rep(NA_character_, nrow(bg))
+    assign_set <- function(genes) {
+      member <- rep(NA_character_, length(genes))
+      for (s in set_names) {
+        hit <- is.na(member) & genes %in% highlight[[s]]
+        member[hit] <- s
+      }
+      member
+    }
     for (s in set_names) {
-      hit <- is.na(member) & bg$genes %in% highlight[[s]]
-      member[hit] <- s
       if (!any(d1$genes %in% highlight[[s]])) {
         warning("ggvolc: no genes of highlight set '", s, "' were found.",
                 call. = FALSE)
       }
     }
+    member <- assign_set(bg$genes)
     set_pts <- bg[!is.na(member), , drop = FALSE]
     set_pts$.ggvolc_col <- member[!is.na(member)]
     bg <- bg[is.na(member), , drop = FALSE]
+    if (!is.null(att)) {
+      att_member <- assign_set(att$genes)
+      in_set <- !is.na(att_member)
+      att$.ggvolc_col[in_set] <- att_member[in_set]
+    }
     color_mapping <- c(color_mapping, set_cols)
     color_breaks  <- c(color_breaks, set_names)
     color_labels  <- c(color_labels, set_names)
   }
+  fill_mapping <- color_mapping   # labelled genes keep the full-strength colors
+  present_cols <- unique(c(
+    bg$.ggvolc_col,
+    if (!is.null(set_pts)) set_pts$.ggvolc_col,
+    if (!is.null(att)) att$.ggvolc_col
+  ))
+  color_limits <- intersect(color_breaks, present_cols)
+  color_label_map <- stats::setNames(color_labels, color_breaks)
 
   # ---- Point geom (interactive or static) -------------------------------
   geom_pt <- if (interactive) ggiraph::geom_point_interactive else ggplot2::geom_point
@@ -467,17 +486,19 @@ ggvolc <- function(data1,
     ggplot2::scale_color_manual(
       values = color_mapping,
       name = "Genes",
-      breaks = color_breaks,
-      labels = color_labels
+      limits = color_limits,
+      breaks = color_limits,
+      labels = unname(color_label_map[color_limits]),
+      drop = FALSE
     )  +
     ggplot2::guides(color = ggplot2::guide_legend(override.aes = list(size = 5, alpha = 1)))
 
   if (!is.null(att)) {
     if (interactive) {
-      att_aes <- aes(x = .ggvolc_px, y = .ggvolc_py, fill = threshold,
+      att_aes <- aes(x = .ggvolc_px, y = .ggvolc_py, fill = .ggvolc_col,
                      size = size_aes, tooltip = .ggvolc_tip, data_id = genes)
     } else {
-      att_aes <- aes(x = .ggvolc_px, y = .ggvolc_py, fill = threshold,
+      att_aes <- aes(x = .ggvolc_px, y = .ggvolc_py, fill = .ggvolc_col,
                      size = size_aes)
     }
 
@@ -485,8 +506,8 @@ ggvolc <- function(data1,
       ggplot2::scale_fill_manual(
         values = fill_mapping,
         name = "Genes",
-        breaks = c("s_downregulated", "not_significant", "s_upregulated"),
-        labels = c("Downregulated", "non-significant", "Upregulated"),
+        breaks = color_breaks,
+        labels = color_labels,
         guide = "none"
       )
 
