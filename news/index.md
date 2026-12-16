@@ -2,6 +2,8 @@
 
 ## ggvolc 0.4.0
 
+CRAN release: 2026-11-01
+
 ### DE objects in, colorblind-safe palettes
 
 - **Pass DE result objects directly.**
